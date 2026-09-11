@@ -1,0 +1,16 @@
+---
+description: Never suggest, require, or imply a reboot or host restart.
+alwaysApply: true
+---
+
+# Never suggest a reboot
+
+Do not ask the user to reboot, restart, or recycle the host OS, Windows, WSL, Hyper-V, or the machine. A reboot is never an acceptable next step.
+
+If a fix only works after a reboot, that path is closed. Choose a no-reboot alternative (different hypervisor, different tool, local config, workaround). If none exists, say the constraint and stop. Do not offer reboot as a fallback, parenthetical, or "after you restart."
+
+## Examples
+
+- Hyper-V feature not enabled → use VirtualBox or another already-running hypervisor; do not say enable Hyper-V and reboot
+- Kernel module / Windows feature / driver needs reboot → treat as unavailable; do not instruct Enable-WindowsOptionalFeature with a reboot
+- "Have you tried rebooting?" → never
