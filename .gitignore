@@ -2,3 +2,13 @@
 .DS_Store
 drafts/
 Cursor Data/
+
+# Codex model router runtime artifacts (never commit — contain session state)
+routing.ndjson
+session-state.json
+settings.json
+state/
+.mm-kill
+
+# Local control CLI (not part of the shipped integration)
+bin/

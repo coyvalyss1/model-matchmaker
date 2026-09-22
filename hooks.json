@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "_comment": "Cursor hook config. Claude Code registers in ~/.claude/settings.json; Codex registers in ~/.codex/hooks.json using a UserPromptSubmit event. The three schemas differ — do not merge them. See the Claude Code Port and Codex Port sections of the README.",
   "hooks": {
     "sessionStart": [
       { "command": "./hooks/session-init.sh", "timeout": 2 }

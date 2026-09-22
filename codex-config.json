@@ -1,0 +1,28 @@
+{
+  "mode": "recommend",
+  "override_prefix": "mm:keep",
+  "step_down_min_confidence": 0.85,
+  "session_sticky_seconds": 7200,
+  "targets": {
+    "frontier": {
+      "model": "gpt-6-astra",
+      "reasoning": "xhigh"
+    },
+    "balanced": {
+      "model": "gpt-5.6-terra",
+      "reasoning": "medium"
+    },
+    "complex": {
+      "model": "gpt-5.6-sol",
+      "reasoning": "high"
+    },
+    "fast": {
+      "model": "gpt-5.6-luna",
+      "reasoning": "low"
+    },
+    "simple": {
+      "model": "gpt-5.4-mini",
+      "reasoning": "low"
+    }
+  }
+}

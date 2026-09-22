@@ -2,7 +2,7 @@
 
 **Stop paying Opus prices to rename files. Stop waiting 20 seconds for responses that should take 3.**
 
-A local hook for [Cursor](https://cursor.com) and [Claude Code](https://docs.anthropic.com/en/docs/claude-code) that classifies every prompt before it's sent and recommends the right model. Saves money (cloud APIs), speeds up your workflow (everyone), reduces resource usage (local models). No proxy, no API calls, no dependencies. Three files, two minutes to set up.
+A local hook for [Cursor](https://cursor.com), [Claude Code](https://docs.anthropic.com/en/docs/claude-code), and [Codex](https://developers.openai.com/codex) that classifies every prompt before it's sent and recommends the right model. Saves money (cloud APIs), speeds up your workflow (everyone), reduces resource usage (local models). No proxy, no API calls, no dependencies. A couple of files, two minutes to set up.
 
 ## What It Does
 
@@ -658,6 +658,126 @@ All launches log to `~/.claude/hooks/mm-audit.log` (NDJSON). Only the first 60 c
 | Config format | Hardcoded patterns | `cc-config.json` (user-editable) |
 
 ---
+## Codex Port
+
+Codex exposes a `UserPromptSubmit` hook but has no programmatic model switch. So this port classifies the prompt, compares it against the model you're on, and blocks with a recommendation when they diverge. You run `/model`, pick the suggested model, and resubmit.
+
+### How It Works
+
+```
+you submit "redesign the auth architecture" on gpt-5.4-mini
+  → UserPromptSubmit hook fires
+  → classifies into a tier → "complex"
+  → looks up target → gpt-5.6-sol + high reasoning
+  → compares MODEL_RANK: mini(1) vs sol(4) → mismatch
+  → {"decision":"block","reason":"Run /model, select gpt-5.6-sol, then resubmit"}
+```
+
+**Architecture principle:** pure Python regex classification. Codex never decides its own model, and the hook never edits your config.
+
+### Quick Setup
+
+```bash
+# 1. Clone repo (if not already)
+git clone https://github.com/coyvalyss1/model-matchmaker.git
+
+# 2. Install the hook + config
+mkdir -p ~/.codex/hooks
+cp model-matchmaker/hooks/codex-model-advisor.py ~/.codex/hooks/
+cp model-matchmaker/codex-config.json ~/.codex/
+chmod +x ~/.codex/hooks/codex-model-advisor.py
+
+# 3. Register it in ~/.codex/hooks.json
+```
+
+```json
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/bin/python3 ~/.codex/hooks/codex-model-advisor.py",
+            "timeout": 2,
+            "statusMessage": "Checking model fit"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Point the config elsewhere with `CODEX_MODEL_ROUTING_CONFIG=/path/to/codex-config.json` if you'd rather not keep it in `~/.codex/`.
+
+### Override: `mm:keep`
+
+**Codex reserves `!` for its own input handling, so `!` is the Cursor and Claude Code override but *not* the Codex one.** Use `mm:keep` instead:
+
+```text
+mm:keep implement this with the model I already selected
+```
+
+Select your model with `/model` first, then prefix the prompt. The override is logged (as a hash, never the text) so you can track classifier accuracy, but the prompt goes straight through.
+
+### What Gets Routed Where
+
+| Tier | Model | Reasoning | Triggers |
+|---|---|---|---|
+| **frontier** | `gpt-6-astra` | xhigh | critical production, active incident, data loss, irreversible decisions |
+| **complex** | `gpt-5.6-sol` | high | architecture, security/auth, migrations, root-cause analysis, race conditions, tradeoffs |
+| **balanced** | `gpt-5.6-terra` | medium | implement, build, fix, debug, refactor, test, deploy — and approved-plan execution |
+| **fast** | `gpt-5.6-luna` | low | narrow, explicitly scoped single-file changes |
+| **simple** | `gpt-5.4-mini` | low | `git status`/`commit`, rename, format, run linter, sort imports |
+
+These are the model IDs the author runs. **Edit `codex-config.json` to match the models your account actually has** — the tier logic is independent of the specific names.
+
+### Design Notes
+
+Three behaviors worth knowing, because they explain why it interrupts less than you'd expect:
+
+- **Step-downs need high confidence; step-ups don't.** Pushing you to a *cheaper* model requires `confidence >= step_down_min_confidence` (default `0.85`). Recommending a *stronger* one doesn't. A wrong step-up costs money; a wrong step-down costs you a bad answer.
+- **Short follow-ups inherit the tier.** A reply of 8 words or fewer reuses the previous tier for `session_sticky_seconds` (default 7200). That's why "now fix it" doesn't re-block you mid-task.
+- **It fails open.** Malformed input, unreadable config, unwritable log — every failure path exits 0 and lets the prompt through. A router that hard-fails would block every prompt you send.
+
+### Turning It Off
+
+Set `"mode": "off"` in `codex-config.json`, or unregister the hook in `~/.codex/hooks.json`. In `off` mode every prompt passes through untouched.
+
+```json
+{ "mode": "off" }
+```
+
+### Privacy
+
+The hook logs to `~/.local/state/codex-model-router/routing.ndjson` (NDJSON, `chmod 700` directory). **Prompt text is never written** — only a 12-character SHA-256 prefix, the word count, and the routing decision. No network calls.
+
+```json
+{"event":"recommendation","timestamp":1758556800,"current_model":"gpt-5.4-mini","recommended_model":"gpt-5.6-sol","role":"complex","confidence":0.92,"action":"block","word_count":4,"prompt_hash":"697e5d669617"}
+```
+
+### Differences from the Other Ports
+
+| | Cursor | Claude Code | Codex |
+|---|---|---|---|
+| Model enforcement | Hard block (UI) | Env var at launch | Hard block (hook) |
+| Mid-session switch | AppleScript | Not supported | Not supported (manual `/model`) |
+| Override syntax | `!` | `!` | `mm:keep` |
+| Reasoning control | Not available | `CLAUDE_CODE_EFFORT_LEVEL` | Recommended per tier |
+| Config format | Hardcoded patterns | `cc-config.json` | `codex-config.json` |
+| Session stickiness | N/A | N/A | Short follow-ups inherit tier |
+
+### Tests
+
+```bash
+python3 -m unittest discover tests -v
+```
+
+16 tests covering classification, the hook's block/allow protocol, override handling, and fail-open behavior on malformed input.
+
+---
+
 
 ### Roadmap
 
